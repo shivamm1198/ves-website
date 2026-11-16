@@ -7,6 +7,7 @@ import { ContactForm } from "@/components/contact-form";
 import { PageHero } from "@/components/page-hero";
 import { Reveal, Stagger, StaggerItem } from "@/components/motion";
 import { socialLinks } from "@/components/social-icons";
+import { OfficeMap } from "./office-map";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { site } = await getContent();
@@ -96,6 +97,8 @@ export default async function ContactPage({ searchParams }: PageProps<"/contact"
             <PresetContactForm searchParams={searchParams} email={site.email} />
           </Suspense>
         </Reveal>
+
+        <OfficeMap officeName={`${site.name} Prayagraj office`} />
       </section>
     </>
   );
