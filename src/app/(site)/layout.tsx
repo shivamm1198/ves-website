@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { site } = await getContent();
   return {
     title: {
-      default: `${site.name} (${site.short}) — ${site.tagline}`,
+      default: `${site.name} (${site.short}) ${site.tagline}`,
       template: `%s · ${site.name}`,
     },
     description: site.description,

@@ -327,6 +327,11 @@ export const donateSchema = z.object({
 
 export const contentSchemas = {
   site: siteSchema,
+  collaborations: z.array(z.object({
+    name: str.min(1, "Enter the company name."),
+    logo: str.min(1, "Upload the company logo."),
+    description: str.min(1, "Enter a company description."),
+  })),
   links: linksSchema,
   stats: statsSchema,
   stateMembers: stateMembersSchema,

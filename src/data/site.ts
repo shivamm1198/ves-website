@@ -44,6 +44,7 @@ export const nav = [
 
 /** Pages under the "More" menu in the header. */
 export const navMore = [
+  { href: "/collaborations", label: "Collaborations", description: "Companies working with VES" },
   { href: "/registered-members", label: "Registered Members", description: "Every VES member across India" },
   { href: "/journal", label: "Journal", description: "Articles and papers by law students" },
   { href: "/journey", label: "Journey", description: "Milestones since our founding" },
@@ -982,6 +983,7 @@ const donate: SiteContent["donate"] = {
 
 export const defaultContent: SiteContent = {
   site,
+  collaborations: [],
   links,
   stats,
   stateMembers,

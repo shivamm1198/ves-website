@@ -42,13 +42,12 @@ export function Hero({
       />
       <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-4 pt-14 pb-20 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:px-8 lg:pt-20 lg:pb-28">
         <div className="flex flex-col">
-          <motion.p
-            {...rise(0)}
-            className="inline-flex w-fit items-center gap-2.5 rounded-full border bg-white px-3.5 py-1.5 text-xs font-medium text-foreground/70"
-          >
-            <span className="size-1.5 rounded-full bg-gold" />
-            Est. {site.founded} · A national legal fraternity
-          </motion.p>
+
+          {latest?.show && latest.text && (
+            <motion.div {...rise(0.38)} className="mt-7">
+              <LatestUpdateChip latest={latest} />
+            </motion.div>
+          )}
 
           <motion.h1
             {...rise(0.08)}
@@ -93,11 +92,13 @@ export function Hero({
             </Button>
           </motion.div>
 
-          {latest?.show && latest.text && (
-            <motion.div {...rise(0.38)} className="mt-7">
-              <LatestUpdateChip latest={latest} />
-            </motion.div>
-          )}
+          <motion.p
+            {...rise(0)}
+            className="inline-flex w-fit items-center gap-2.5 rounded-full border bg-white px-3.5 py-1.5 text-xs font-medium text-foreground/70 mt-7"
+          >
+            <span className="size-1.5 rounded-full bg-gold" />
+            Est. {site.founded} · A national legal fraternity
+          </motion.p>
 
           <motion.dl
             {...rise(0.42)}

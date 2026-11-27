@@ -146,6 +146,22 @@ export const sections: SectionDef[] = [
     ],
   },
   {
+    key: "collaborations",
+    group: "Organisation",
+    title: "Collaborations",
+    Icon: Building2,
+    description: "Manage the company cards on the Collaborations page.",
+    shape: "list",
+    itemNoun: "company",
+    itemTitle: (item) => s(item.name) || "New company",
+    newItem: () => ({ name: "", logo: "", description: "" }),
+    itemFields: [
+      { kind: "text", key: "name", label: "Company name" },
+      { kind: "image", key: "logo", label: "Company logo", shape: "logo" },
+      { kind: "textarea", key: "description", label: "Company description", wide: true },
+    ],
+  },
+  {
     key: "links",
     group: "Organisation",
     title: "Forms & links",
