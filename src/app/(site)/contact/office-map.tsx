@@ -34,7 +34,7 @@ export function OfficeMap({ officeName }: { officeName: string }) {
       <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
         <div>
           <h2 id="prayagraj-office-heading" className="font-serif text-2xl text-ink sm:text-3xl">
-            Prayagraj office
+            VES Headquarters
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{address}</p>
         </div>
