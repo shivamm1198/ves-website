@@ -17,7 +17,14 @@ import {
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
-import type { RegisteredMember } from "@/lib/content/schema";
+import {
+  courtLevels,
+  memberCategories,
+  memberIdPrefix,
+  type CourtLevel,
+  type MemberCategory,
+  type MemberProfile,
+} from "@/lib/content/schema";
 import {
   deleteRegisteredMembers,
   importRegisteredMembers,
@@ -36,37 +43,91 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AdminPageHeader } from "@/components/admin/page-header";
 import { ConfirmAction } from "@/components/admin/confirm-button";
 import { ErrorNote } from "@/components/admin/events-manager";
 
 const PAGE_SIZE = 50;
 
+type Tab = MemberCategory | "old";
+
+const TAB_LABEL: Record<Tab, string> = {
+  advocate: "Advocates",
+  student: "Students",
+  old: "Old IDs",
+};
+
+/** Orders VES/ADV/0002/2026 before VES/ADV/0001/2027. */
+const sortKey = (code: string) => {
+  const match = /\/(\d+)\/(\d{4})$/.exec(code);
+  return match ? `${match[2]}${match[1].padStart(8, "0")}` : code;
+};
+
+const formatDate = (iso: string) =>
+  iso
+    ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : "";
+
+const courtOf = (m: MemberProfile) =>
+  [m.courtLevel && courtLevels[m.courtLevel], m.courtName].filter(Boolean).join(", ");
+
 export function RegistryManager({
   members,
   loadError,
 }: {
-  members: RegisteredMember[];
+  members: MemberProfile[];
   loadError?: string;
 }) {
   const router = useRouter();
+  const [tab, setTab] = React.useState<Tab>("advocate");
   const [query, setQuery] = React.useState("");
   const [page, setPage] = React.useState(0);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
-  const [editing, setEditing] = React.useState<RegisteredMember | "new" | null>(null);
+  const [editing, setEditing] = React.useState<MemberProfile | "new" | null>(null);
   const [importing, setImporting] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
 
+  const byTab = React.useMemo(() => {
+    const groups: Record<Tab, MemberProfile[]> = { advocate: [], student: [], old: [] };
+    for (const m of members) groups[m.category ?? "old"].push(m);
+    for (const list of Object.values(groups)) {
+      list.sort((a, b) => sortKey(a.code).localeCompare(sortKey(b.code)));
+    }
+    return groups;
+  }, [members]);
+
+  // The "Old IDs" tab goes away once everyone on it has been sorted.
+  const active: Tab = tab === "old" && byTab.old.length === 0 ? "advocate" : tab;
+  const category: MemberCategory = active === "old" ? "advocate" : active;
+  const inTab = byTab[active];
+
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return members;
-    return members.filter((m) => `${m.code} ${m.name} ${m.location}`.toLowerCase().includes(q));
-  }, [members, query]);
+    if (!q) return inTab;
+    return inTab.filter((m) =>
+      [m.code, m.name, m.phone, m.fatherName, m.motherName, courtOf(m), m.college, m.location]
+        .join(" ")
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [inTab, query]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
   const shown = filtered.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
   const allShownSelected = shown.length > 0 && shown.every((m) => selected.has(m.id));
+
+  const changeTab = (next: string) => {
+    setTab(next as Tab);
+    setPage(0);
+    setSelected(new Set());
+  };
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -97,24 +158,38 @@ export function RegistryManager({
   };
 
   const exportCsv = () => {
-    const blob = new Blob([toCsv(members)], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([toCsv(inTab, category)], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `ves-registered-members-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `ves-${category}s-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
+
+  const columns = [
+    "ID",
+    "Name",
+    "Phone",
+    "Father / Mother",
+    "Member since",
+    ...(active === "advocate" ? ["Court"] : active === "student" ? ["College"] : []),
+    "Location",
+  ];
 
   return (
     <>
       <AdminPageHeader
         eyebrow="Dashboard"
         title="Registered members"
-        description="Everyone on the Registered Members page (/registered-members). IDs are assigned automatically (VES-0001, VES-0002, …) unless you type one. Paste or upload a spreadsheet to add many at once."
+        description="IDs are assigned automatically (VES/ADV/0001/2026 for Advocates, VES/STU/0001/2026 for Students). The public Registered Members page shows only ID, name and location."
         actions={
           <>
-            <Button variant="outline" onClick={exportCsv} disabled={members.length === 0}>
+            <Button
+              variant="outline"
+              onClick={exportCsv}
+              disabled={active === "old" || inTab.length === 0}
+            >
               <Download /> Export CSV
             </Button>
             <Button variant="outline" onClick={() => setImporting(true)}>
@@ -130,13 +205,31 @@ export function RegistryManager({
       <div className="p-5 sm:p-8">
         {loadError && <ErrorNote message={loadError} />}
 
+        <Tabs value={active} onValueChange={changeTab} className="mb-4">
+          <TabsList>
+            {(["advocate", "student", "old"] as const)
+              .filter((t) => t !== "old" || byTab.old.length > 0)
+              .map((t) => (
+                <TabsTrigger key={t} value={t}>
+                  {TAB_LABEL[t]}
+                  <span className="text-xs tabular-nums opacity-60">
+                    {byTab[t].length.toLocaleString("en-IN")}
+                  </span>
+                </TabsTrigger>
+              ))}
+          </TabsList>
+        </Tabs>
+
+        {active === "old" && (
+          <p className="mb-4 text-sm text-muted-foreground">
+            These members were added before Advocate and Student IDs. Edit each one and choose a
+            type to give them a new ID.
+          </p>
+        )}
+
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-muted-foreground">
-            <span className="font-medium text-ink tabular-nums">
-              {members.length.toLocaleString("en-IN")}
-            </span>{" "}
-            members
-            {query && ` · ${filtered.length.toLocaleString("en-IN")} match`}
+            {query && `${filtered.length.toLocaleString("en-IN")} match`}
           </p>
           <label className="relative sm:w-80">
             <span className="sr-only">Search members</span>
@@ -147,7 +240,7 @@ export function RegistryManager({
                 setQuery(e.target.value);
                 setPage(0);
               }}
-              placeholder="Search by name, place or ID"
+              placeholder="Search by name, ID, phone, place…"
               className="h-10 bg-white pl-9"
             />
           </label>
@@ -177,13 +270,15 @@ export function RegistryManager({
           </div>
         )}
 
-        {members.length === 0 && !loadError ? (
+        {inTab.length === 0 && !loadError ? (
           <div className="rounded-xl border border-dashed bg-white px-6 py-16 text-center">
             <Users className="mx-auto size-10 text-gold" strokeWidth={1.4} />
-            <h2 className="mt-4 font-serif text-2xl font-semibold text-ink">No members yet</h2>
+            <h2 className="mt-4 font-serif text-2xl font-semibold text-ink">
+              No {TAB_LABEL[active].toLowerCase()} yet
+            </h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
-              Paste your member list from Excel or Google Sheets, or upload a CSV file. You can also
-              add people one by one.
+              Paste your list from Excel or Google Sheets, upload a CSV file, or add people one by
+              one.
             </p>
             <div className="mt-6 flex justify-center gap-2">
               <Button variant="outline" onClick={() => setImporting(true)}>
@@ -195,83 +290,101 @@ export function RegistryManager({
             </div>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border bg-white">
-            <div className="grid grid-cols-[2rem_7rem_1fr_auto] items-center gap-3 border-b bg-paper px-4 py-2.5 text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase sm:grid-cols-[2rem_8rem_1fr_1fr_auto]">
-              <input
-                type="checkbox"
-                checked={allShownSelected}
-                onChange={toggleShown}
-                aria-label="Select all on this page"
-                className="size-4 accent-ink"
-              />
-              <span>ID</span>
-              <span>Name</span>
-              <span className="hidden sm:block">Location</span>
-              <span className="w-16" />
-            </div>
-            {shown.length === 0 ? (
-              <p className="px-5 py-12 text-center text-sm text-muted-foreground">
-                No members match “{query}”.
-              </p>
-            ) : (
-              <ul className="divide-y">
-                {shown.map((m) => (
-                  <li
-                    key={m.id}
-                    className={cn(
-                      "grid grid-cols-[2rem_7rem_1fr_auto] items-center gap-3 px-4 py-2.5 text-sm sm:grid-cols-[2rem_8rem_1fr_1fr_auto]",
-                      selected.has(m.id) && "bg-gold/5",
-                    )}
-                  >
+          <div className="overflow-x-auto rounded-xl border bg-white">
+            <table className="w-full min-w-[64rem] text-left text-sm">
+              <thead className="border-b bg-paper text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
+                <tr>
+                  <th className="w-10 px-4 py-2.5">
                     <input
                       type="checkbox"
-                      checked={selected.has(m.id)}
-                      onChange={() => toggle(m.id)}
-                      aria-label={`Select ${m.name}`}
+                      checked={allShownSelected}
+                      onChange={toggleShown}
+                      aria-label="Select all on this page"
                       className="size-4 accent-ink"
                     />
-                    <span className="truncate font-mono text-xs text-gold-dark">{m.code}</span>
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium text-ink">{m.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground sm:hidden">
-                        {m.location}
-                      </span>
-                    </span>
-                    <span className="hidden truncate text-muted-foreground sm:block">
-                      {m.location || "—"}
-                    </span>
-                    <span className="flex w-16 justify-end gap-0.5">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => setEditing(m)}
-                        aria-label={`Edit ${m.name}`}
-                      >
-                        <Pencil />
-                      </Button>
-                      <ConfirmAction
-                        title="Delete this member?"
-                        description={
-                          <>
-                            {m.name} ({m.code}) will be removed from the Registered Members page.
-                          </>
-                        }
-                        onConfirm={() => remove([m.id])}
-                      >
+                  </th>
+                  {columns.map((c) => (
+                    <th key={c} className="px-3 py-2.5 font-semibold">
+                      {c}
+                    </th>
+                  ))}
+                  <th className="px-3 py-2.5">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {shown.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={columns.length + 2}
+                      className="px-5 py-12 text-center text-muted-foreground"
+                    >
+                      {query ? `No members match “${query}”.` : "No members to show."}
+                    </td>
+                  </tr>
+                )}
+                {shown.map((m) => (
+                  <tr key={m.id} className={cn("align-top", selected.has(m.id) && "bg-gold/5")}>
+                    <td className="px-4 py-3">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(m.id)}
+                        onChange={() => toggle(m.id)}
+                        aria-label={`Select ${m.name}`}
+                        className="size-4 accent-ink"
+                      />
+                    </td>
+                    <td className="px-3 py-3 font-mono text-xs whitespace-nowrap text-gold-dark">
+                      {m.code}
+                    </td>
+                    <td className="px-3 py-3 font-medium text-ink">{m.name}</td>
+                    <td className="px-3 py-3 whitespace-nowrap">{m.phone || "—"}</td>
+                    <td className="px-3 py-3">
+                      <span className="block">{m.fatherName || "—"}</span>
+                      <span className="block text-muted-foreground">{m.motherName || "—"}</span>
+                    </td>
+                    <td className="px-3 py-3 whitespace-nowrap">{formatDate(m.joinedOn) || "—"}</td>
+                    {active !== "old" && (
+                      <td className="px-3 py-3">
+                        {(active === "advocate" ? courtOf(m) : m.college) || "—"}
+                      </td>
+                    )}
+                    <td className="px-3 py-3 text-muted-foreground">{m.location || "—"}</td>
+                    <td className="px-3 py-2">
+                      <span className="flex justify-end gap-0.5">
                         <Button
                           variant="ghost"
                           size="icon-sm"
-                          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          aria-label={`Delete ${m.name}`}
+                          onClick={() => setEditing(m)}
+                          aria-label={`Edit ${m.name}`}
                         >
-                          <Trash2 />
+                          <Pencil />
                         </Button>
-                      </ConfirmAction>
-                    </span>
-                  </li>
+                        <ConfirmAction
+                          title="Delete this member?"
+                          description={
+                            <>
+                              {m.name} ({m.code}) will be removed from the Registered Members page.
+                            </>
+                          }
+                          onConfirm={() => remove([m.id])}
+                        >
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                            aria-label={`Delete ${m.name}`}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </ConfirmAction>
+                      </span>
+                    </td>
+                  </tr>
                 ))}
-              </ul>
-            )}
+              </tbody>
+            </table>
           </div>
         )}
 
@@ -301,11 +414,12 @@ export function RegistryManager({
       </div>
 
       <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           {editing !== null && (
             <MemberForm
               key={editing === "new" ? "new" : editing.id}
               member={editing === "new" ? null : editing}
+              defaultCategory={category}
               onDone={() => {
                 setEditing(null);
                 router.refresh();
@@ -316,9 +430,10 @@ export function RegistryManager({
       </Dialog>
 
       <Dialog open={importing} onOpenChange={setImporting}>
-        <DialogContent className="sm:max-w-2xl">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           {importing && (
             <ImportForm
+              defaultCategory={category}
               onDone={() => {
                 setImporting(false);
                 router.refresh();
@@ -331,23 +446,96 @@ export function RegistryManager({
   );
 }
 
-function MemberForm({ member, onDone }: { member: RegisteredMember | null; onDone: () => void }) {
-  const [form, setForm] = React.useState({
+function CategoryPicker({
+  value,
+  onChange,
+}: {
+  value: MemberCategory;
+  onChange: (value: MemberCategory) => void;
+}) {
+  return (
+    <fieldset className="flex gap-5">
+      <legend className="mb-2 text-sm font-medium">Member type</legend>
+      {memberCategories.map((c) => (
+        <label key={c} className="flex items-center gap-2 text-sm capitalize">
+          <input
+            type="radio"
+            name="member-category"
+            checked={value === c}
+            onChange={() => onChange(c)}
+            className="size-4 accent-ink"
+          />
+          {c}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function Field({
+  id,
+  label,
+  className,
+  ...props
+}: React.ComponentProps<typeof Input> & { id: string; label: string }) {
+  return (
+    <div className={cn("grid content-start gap-2", className)}>
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} {...props} />
+    </div>
+  );
+}
+
+function MemberForm({
+  member,
+  defaultCategory,
+  onDone,
+}: {
+  member: MemberProfile | null;
+  defaultCategory: MemberCategory;
+  onDone: () => void;
+}) {
+  const [form, setForm] = React.useState(() => ({
+    category: member?.category ?? defaultCategory,
     name: member?.name ?? "",
     location: member?.location ?? "",
+    phone: member?.phone ?? "",
+    father_name: member?.fatherName ?? "",
+    mother_name: member?.motherName ?? "",
+    joined_on: member
+      ? member.joinedOn
+      : new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
+    court_level: (member?.courtLevel ?? "") as CourtLevel | "",
+    court_name: member?.courtName ?? "",
+    college: member?.college ?? "",
     member_code: member?.code ?? "",
-  });
+  }));
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  /** True when saving will replace the current ID (type chosen or changed). */
+  const newId = member !== null && member.category !== form.category;
+
+  const bind = (key: Exclude<keyof typeof form, "category" | "court_level">) => ({
+    id: `member-${key}`,
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+      setForm({ ...form, [key]: e.target.value }),
+  });
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     setError(null);
-    const res = await saveRegisteredMember(member?.id ?? null, form);
+    // An unchanged ID isn't sent: the database keeps it, or replaces it if the type changed.
+    const unchanged = member !== null && form.member_code === member.code;
+    const res = await saveRegisteredMember(member?.id ?? null, {
+      ...form,
+      member_code: unchanged || newId ? "" : form.member_code,
+    });
     setSaving(false);
     if (!res.ok) return setError(res.error);
-    toast.success(member ? "Member updated" : `Added ${form.name} as ${res.data.code}`);
+    toast.success(member && !newId ? "Member updated" : `Saved ${form.name} as ${res.data.code}`);
     onDone();
   };
 
@@ -357,39 +545,64 @@ function MemberForm({ member, onDone }: { member: RegisteredMember | null; onDon
         <DialogTitle className="font-serif text-2xl">
           {member ? "Edit member" : "Add a member"}
         </DialogTitle>
-        <DialogDescription>Shown on the public Registered Members page.</DialogDescription>
+        <DialogDescription>
+          Only the ID, name and location are shown on the public website.
+        </DialogDescription>
       </DialogHeader>
-      <div className="grid gap-2">
-        <Label htmlFor="member-name">Full name</Label>
-        <Input
-          id="member-name"
-          value={form.name}
-          onChange={(e) => setForm({ ...form, name: e.target.value })}
-          required
-          autoFocus
-        />
+
+      <CategoryPicker
+        value={form.category}
+        onChange={(category) => setForm({ ...form, category })}
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field {...bind("name")} label="Full name" required autoFocus />
+        <Field {...bind("phone")} label="Phone number" type="tel" />
+        <Field {...bind("father_name")} label="Father's name" />
+        <Field {...bind("mother_name")} label="Mother's name" />
+        <Field {...bind("joined_on")} label="Date of membership" type="date" />
+        <Field {...bind("location")} label="Location" placeholder="e.g. Lucknow, Uttar Pradesh" />
+        {form.category === "advocate" ? (
+          <>
+            <div className="grid content-start gap-2">
+              <Label htmlFor="member-court_level">Court</Label>
+              <select
+                id="member-court_level"
+                value={form.court_level}
+                onChange={(e) =>
+                  setForm({ ...form, court_level: e.target.value as CourtLevel | "" })
+                }
+                className="h-9 w-full rounded-md border border-input bg-white px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+              >
+                <option value="">Choose…</option>
+                {Object.entries(courtLevels).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Field {...bind("court_name")} label="Court name / city" placeholder="e.g. Lucknow" />
+          </>
+        ) : (
+          <Field {...bind("college")} label="College name" className="sm:col-span-2" />
+        )}
       </div>
-      <div className="grid gap-2">
-        <Label htmlFor="member-location">
-          Location <span className="font-normal text-muted-foreground">· optional</span>
-        </Label>
-        <Input
-          id="member-location"
-          value={form.location}
-          onChange={(e) => setForm({ ...form, location: e.target.value })}
-          placeholder="e.g. Lucknow, Uttar Pradesh"
-        />
-      </div>
-      <div className="grid gap-2">
-        <Label htmlFor="member-code">Member ID</Label>
-        <Input
-          id="member-code"
-          value={form.member_code}
-          onChange={(e) => setForm({ ...form, member_code: e.target.value })}
+
+      {newId ? (
+        <p className="text-sm text-muted-foreground">
+          Saving assigns a new {memberIdPrefix[form.category]} ID in place of{" "}
+          <span className="font-mono">{member.code}</span>.
+        </p>
+      ) : (
+        <Field
+          {...bind("member_code")}
+          label="Member ID"
           placeholder={member ? "" : "Leave empty to assign the next ID automatically"}
-          className="font-mono"
+          className="[&_input]:font-mono"
         />
-      </div>
+      )}
+
       {error && <ErrorNote message={error} />}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onDone} disabled={saving}>
@@ -404,11 +617,18 @@ function MemberForm({ member, onDone }: { member: RegisteredMember | null; onDon
   );
 }
 
-function ImportForm({ onDone }: { onDone: () => void }) {
+function ImportForm({
+  defaultCategory,
+  onDone,
+}: {
+  defaultCategory: MemberCategory;
+  onDone: () => void;
+}) {
+  const [category, setCategory] = React.useState(defaultCategory);
   const [text, setText] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const parsed = React.useMemo(() => parseMemberList(text), [text]);
+  const parsed = React.useMemo(() => parseMemberList(text, category), [text, category]);
   const withId = parsed.rows.filter((r) => r.member_code).length;
 
   const readFile = async (file: File | undefined) => {
@@ -434,18 +654,24 @@ function ImportForm({ onDone }: { onDone: () => void }) {
       <DialogHeader>
         <DialogTitle className="font-serif text-2xl">Import members</DialogTitle>
         <DialogDescription>
-          Copy the rows from Excel or Google Sheets and paste them here, or upload a CSV file. One
-          member per line: <strong>Name, Location, ID</strong>. Location and ID are optional;
-          members without an ID get the next one automatically. A header row like “Name, Location,
-          ID” is fine.
+          Copy the rows from Excel or Google Sheets and paste them here, or upload a CSV file. Start
+          with a header row to include all details:{" "}
+          <strong>
+            Name, Phone, Father name, Mother name, Date of membership,{" "}
+            {category === "advocate" ? "Court type, Court name" : "College"}, Location
+          </strong>
+          . Dates are DD/MM/YYYY; if left out, today is used. IDs are assigned automatically.
         </DialogDescription>
       </DialogHeader>
+      <CategoryPicker value={category} onChange={setCategory} />
       <Textarea
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={10}
         placeholder={
-          "Aarav Sharma, New Delhi\nAnanya Iyer, Chennai, Tamil Nadu, VES-0042\nOm Prakash"
+          category === "advocate"
+            ? "Name, Phone, Date of membership, Court type, Court name\nAarav Sharma, 9800000000, 28/12/2026, High Court, Lucknow"
+            : "Name, Phone, Date of membership, College\nAnanya Iyer, 9800000000, 28/12/2026, Government Law College"
         }
         className="font-mono text-xs"
         aria-label="Member list"
@@ -470,10 +696,19 @@ function ImportForm({ onDone }: { onDone: () => void }) {
             </span>{" "}
             members found
             {withId > 0 && ` · ${withId} with their own ID`}
-            {parsed.skipped.length > 0 && ` · ${parsed.skipped.length} lines skipped (no name)`}
+            {parsed.skipped.length > 0 && ` · ${parsed.skipped.length} lines will be skipped`}
           </p>
         )}
       </div>
+      {parsed.skipped.length > 0 && (
+        <ul className="text-xs text-destructive">
+          {parsed.skipped.slice(0, 5).map((s) => (
+            <li key={s.line}>
+              Line {s.line}: {s.reason}
+            </li>
+          ))}
+        </ul>
+      )}
       {parsed.rows.length > 0 && (
         <div className="overflow-hidden rounded-lg border">
           <p className="border-b bg-paper px-3 py-2 text-[11px] font-semibold tracking-[0.16em] text-muted-foreground uppercase">

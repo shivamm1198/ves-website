@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { authorizeAction, type ActionResult } from "@/lib/content/admin";
 import { TAGS } from "@/lib/content/queries";
-import { registeredMemberInputSchema } from "@/lib/content/schema";
+import { registeredMemberInputSchema, type RegisteredMemberInput } from "@/lib/content/schema";
 import { describeIssues } from "./errors";
 
 const MAX_IMPORT = 5000;
@@ -14,8 +14,28 @@ const CHUNK = 500;
 function friendly(error: { code?: string; message: string }) {
   if (error.code === "23505") return "That member ID is already used by someone else.";
   if (error.code === "42P01") return "Run supabase/team-and-registry.sql in Supabase first.";
+  if (error.code === "42703" || error.code === "PGRST204") {
+    return "Run supabase/member-profiles.sql in Supabase first.";
+  }
   return error.message;
 }
+
+/** The database row for a member; details that don't apply to their category are cleared. */
+function toRow({ member_code, joined_on, ...m }: RegisteredMemberInput) {
+  const advocate = m.category === "advocate";
+  return {
+    ...m,
+    court_level: advocate ? m.court_level : "",
+    court_name: advocate ? m.court_name : "",
+    college: advocate ? "" : m.college,
+    joined_on: joined_on || null,
+    // Leaving the ID out keeps the current one, or assigns the next one.
+    ...(member_code ? { member_code } : {}),
+  };
+}
+
+/** Today in India, as YYYY-MM-DD. */
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
 /** Adds a member, or updates one when `id` is given. An empty ID is assigned automatically. */
 export async function saveRegisteredMember(
@@ -27,14 +47,11 @@ export async function saveRegisteredMember(
   const parsed = registeredMemberInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: describeIssues(parsed.error) };
 
-  const { name, location, member_code } = parsed.data;
-  // Leaving the ID out keeps the current one (edit) or assigns the next one (new).
-  const row: { name: string; location: string; member_code?: string } = { name, location };
-  if (member_code) row.member_code = member_code;
+  const row = toRow(parsed.data);
   const { supabase } = auth.session;
   const query = id
     ? supabase.from("registered_members").update(row).eq("id", id)
-    : supabase.from("registered_members").insert(row);
+    : supabase.from("registered_members").insert({ ...row, joined_on: row.joined_on ?? today() });
   const { data, error } = await query.select("member_code").single();
   if (error) return { ok: false, error: friendly(error) };
 
@@ -82,7 +99,7 @@ export async function importRegisteredMembers(
 
   const seen = new Set<string>();
   for (const r of parsed.data) {
-    const code = r.member_code.toUpperCase();
+    const code = r.member_code;
     if (!code) continue;
     if (seen.has(code)) return { ok: false, error: `The ID ${code} appears twice in the list.` };
     seen.add(code);
@@ -91,9 +108,10 @@ export async function importRegisteredMembers(
   let added = 0;
   for (let i = 0; i < parsed.data.length; i += CHUNK) {
     const chunk = parsed.data.slice(i, i + CHUNK).map((r) => ({
-      name: r.name,
-      location: r.location,
+      ...toRow(r),
+      // Every row in a bulk insert needs the same columns.
       member_code: r.member_code || null,
+      joined_on: r.joined_on || today(),
     }));
     const { error, count } = await auth.session.supabase
       .from("registered_members")

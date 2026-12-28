@@ -19,6 +19,7 @@ import {
   type ArticleItem,
   type EventItem,
   type GalleryItem,
+  type MemberProfile,
   type RegisteredMember,
   type SiteContent,
 } from "./schema";
@@ -225,31 +226,94 @@ export async function getArticle(slug: string): Promise<ArticleItem | null> {
   return data ? toArticleItem(data as ArticleRow) : null;
 }
 
-type RegistryClient = Pick<ReturnType<typeof createPublicClient>, "from">;
-export type RegisteredMemberRow = { id: string; member_code: string; name: string; location: string };
+type RegistryClient = Pick<ReturnType<typeof createPublicClient>, "from" | "rpc">;
+export type RegisteredMemberRow = {
+  id: string;
+  member_code: string;
+  name: string;
+  location: string;
+};
+type MemberProfileRow = RegisteredMemberRow & {
+  category: MemberProfile["category"];
+  phone: string;
+  father_name: string;
+  mother_name: string;
+  joined_on: string | null;
+  court_level: MemberProfile["courtLevel"];
+  court_name: string;
+  college: string;
+};
 
-/**
- * Every registered member, ordered by ID. Supabase returns at most 1,000 rows
- * per request, so this pages through the whole list.
- */
-export async function fetchRegisteredMembers(
-  client: RegistryClient,
-): Promise<{ members: RegisteredMember[]; error?: string }> {
+/** Supabase returns at most 1,000 rows per request, so this pages through the whole list. */
+async function fetchAllRows<T>(
+  page: (
+    from: number,
+    to: number,
+  ) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+): Promise<{ rows: T[]; error?: string }> {
   const pageSize = 1000;
-  const members: RegisteredMember[] = [];
+  const rows: T[] = [];
   for (let from = 0; ; from += pageSize) {
-    const { data, error } = await client
-      .from("registered_members")
-      .select("id, member_code, name, location")
-      .order("member_code")
-      .range(from, from + pageSize - 1);
-    if (error) return { members, error: error.message };
-    const rows = (data ?? []) as RegisteredMemberRow[];
-    members.push(
-      ...rows.map((r) => ({ id: r.id, code: r.member_code, name: r.name, location: r.location })),
-    );
-    if (rows.length < pageSize) return { members };
+    const { data, error } = await page(from, from + pageSize - 1);
+    if (error) return { rows, error: error.message };
+    const batch = (data ?? []) as T[];
+    rows.push(...batch);
+    if (batch.length < pageSize) return { rows };
   }
+}
+
+const toPublicMember = (r: RegisteredMemberRow): RegisteredMember => ({
+  id: r.id,
+  code: r.member_code,
+  name: r.name,
+  location: r.location,
+});
+
+/** Every member with all their details. Only works for a signed-in dashboard admin. */
+export async function fetchMemberProfiles(
+  client: RegistryClient,
+): Promise<{ members: MemberProfile[]; error?: string }> {
+  const { rows, error } = await fetchAllRows<MemberProfileRow>((from, to) =>
+    client
+      .from("registered_members")
+      .select(
+        "id, member_code, name, location, category, phone, father_name, mother_name, joined_on, court_level, court_name, college",
+      )
+      .order("member_code")
+      .range(from, to),
+  );
+  return {
+    error,
+    members: rows.map((r) => ({
+      ...toPublicMember(r),
+      category: r.category,
+      phone: r.phone,
+      fatherName: r.father_name,
+      motherName: r.mother_name,
+      joinedOn: r.joined_on ?? "",
+      courtLevel: r.court_level,
+      courtName: r.court_name,
+      college: r.college,
+    })),
+  };
+}
+
+/** What the public page shows: ID, name and location only. */
+async function fetchPublicMembers(client: RegistryClient) {
+  let result = await fetchAllRows<RegisteredMemberRow>((from, to) =>
+    client.rpc("public_registered_members").order("member_code").range(from, to),
+  );
+  // Before member-profiles.sql is run the function doesn't exist yet.
+  if (result.error) {
+    result = await fetchAllRows<RegisteredMemberRow>((from, to) =>
+      client
+        .from("registered_members")
+        .select("id, member_code, name, location")
+        .order("member_code")
+        .range(from, to),
+    );
+  }
+  return { members: result.rows.map(toPublicMember), error: result.error };
 }
 
 export async function getRegisteredMembers(): Promise<RegisteredMember[]> {
@@ -258,7 +322,7 @@ export async function getRegisteredMembers(): Promise<RegisteredMember[]> {
   cacheLife("minutes");
 
   if (!isSupabaseConfigured) return sampleRegisteredMembers;
-  const { members, error } = await fetchRegisteredMembers(createPublicClient());
+  const { members, error } = await fetchPublicMembers(createPublicClient());
   if (error) console.error("[registry] Could not load registered members:", error);
   return members;
 }

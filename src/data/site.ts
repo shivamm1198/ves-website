@@ -1082,6 +1082,6 @@ export const sampleRegisteredMembers: RegisteredMember[] = [
   ["Zoya Ahmed", "Ranchi, Jharkhand"],
   ["Gaurav Tiwari", "Varanasi, Uttar Pradesh"],
 ].map(([name, location], i) => {
-  const code = `VES-${String(i + 1).padStart(4, "0")}`;
+  const code = `VES/STU/${String(i + 1).padStart(4, "0")}/2026`;
   return { id: code, code, name, location };
 });

@@ -327,11 +327,13 @@ export const donateSchema = z.object({
 
 export const contentSchemas = {
   site: siteSchema,
-  collaborations: z.array(z.object({
-    name: str.min(1, "Enter the company name."),
-    logo: str.min(1, "Upload the company logo."),
-    description: str.min(1, "Enter a company description."),
-  })),
+  collaborations: z.array(
+    z.object({
+      name: str.min(1, "Enter the company name."),
+      logo: str.min(1, "Upload the company logo."),
+      description: str.min(1, "Enter a company description."),
+    }),
+  ),
   links: linksSchema,
   stats: statsSchema,
   stateMembers: stateMembersSchema,
@@ -468,13 +470,58 @@ export type ArticleItem = {
   published: boolean;
 };
 
-export const registeredMemberInputSchema = z.object({
-  name: str.min(1, "Enter a name").max(200),
-  location: str.max(200).default(""),
-  member_code: str.max(40).default(""),
-});
+export const memberCategories = ["advocate", "student"] as const;
+export type MemberCategory = (typeof memberCategories)[number];
+
+export const courtLevels = { district: "District Court", high: "High Court" } as const;
+export type CourtLevel = keyof typeof courtLevels;
+
+/** IDs look like VES/ADV/0001/2026 (Advocates) or VES/STU/0001/2026 (Students). */
+export const memberIdPrefix = { advocate: "VES/ADV", student: "VES/STU" } as const;
+
+export const registeredMemberInputSchema = z
+  .object({
+    category: z.enum(memberCategories, "Choose Advocate or Student"),
+    name: str.min(1, "Enter a name").max(200),
+    location: str.max(200).default(""),
+    phone: str
+      .max(30)
+      .regex(/^[+\d\s()-]*$/, "Use digits only (spaces, +, - and brackets are fine)")
+      .default(""),
+    father_name: str.max(200).default(""),
+    mother_name: str.max(200).default(""),
+    joined_on: z.union([z.literal(""), z.iso.date("Enter a valid date")]).default(""),
+    court_level: z.enum(["", "district", "high"]).default(""),
+    court_name: str.max(200).default(""),
+    college: str.max(200).default(""),
+    member_code: str.toUpperCase().max(40).default(""),
+  })
+  .superRefine((m, ctx) => {
+    const format = new RegExp(`^${memberIdPrefix[m.category]}/\\d{4,}/\\d{4}$`);
+    if (m.member_code && !format.test(m.member_code)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["member_code"],
+        message: `Use the format ${memberIdPrefix[m.category]}/0001/2026, or leave it empty`,
+      });
+    }
+  });
 
 export type RegisteredMemberInput = z.infer<typeof registeredMemberInputSchema>;
 
 /** One person in the Registered Members list. */
 export type RegisteredMember = { id: string; code: string; name: string; location: string };
+
+/** Everything the dashboard holds about a member. Never sent to the public site. */
+export type MemberProfile = RegisteredMember & {
+  /** null for members added before Advocate / Student IDs. */
+  category: MemberCategory | null;
+  phone: string;
+  fatherName: string;
+  motherName: string;
+  /** YYYY-MM-DD, or "" if unknown. */
+  joinedOn: string;
+  courtLevel: CourtLevel | "";
+  courtName: string;
+  college: string;
+};
