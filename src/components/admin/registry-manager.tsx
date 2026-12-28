@@ -111,7 +111,7 @@ export function RegistryManager({
     const q = query.trim().toLowerCase();
     if (!q) return inTab;
     return inTab.filter((m) =>
-      [m.code, m.name, m.phone, m.fatherName, m.motherName, courtOf(m), m.college, m.location]
+      [m.code, m.name, m.phone, m.parentName, courtOf(m), m.college, m.location]
         .join(" ")
         .toLowerCase()
         .includes(q),
@@ -182,7 +182,7 @@ export function RegistryManager({
       <AdminPageHeader
         eyebrow="Dashboard"
         title="Registered members"
-        description="IDs are assigned automatically (VES/ADV/0001/2026 for Advocates, VES/STU/0001/2026 for Students). The public Registered Members page shows only ID, name and location."
+        description="IDs are assigned automatically (VES/ADV/0001/2026 for Advocates, VES/STU/0001/2026 for Students). The public Registered Members page shows everything except ID and phone number."
         actions={
           <>
             <Button
@@ -340,10 +340,7 @@ export function RegistryManager({
                     </td>
                     <td className="px-3 py-3 font-medium text-ink">{m.name}</td>
                     <td className="px-3 py-3 whitespace-nowrap">{m.phone || "—"}</td>
-                    <td className="px-3 py-3">
-                      <span className="block">{m.fatherName || "—"}</span>
-                      <span className="block text-muted-foreground">{m.motherName || "—"}</span>
-                    </td>
+                    <td className="px-3 py-3">{m.parentName || "—"}</td>
                     <td className="px-3 py-3 whitespace-nowrap">{formatDate(m.joinedOn) || "—"}</td>
                     {active !== "old" && (
                       <td className="px-3 py-3">
@@ -500,8 +497,7 @@ function MemberForm({
     name: member?.name ?? "",
     location: member?.location ?? "",
     phone: member?.phone ?? "",
-    father_name: member?.fatherName ?? "",
-    mother_name: member?.motherName ?? "",
+    parent_name: member?.parentName ?? "",
     joined_on: member
       ? member.joinedOn
       : new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }),
@@ -546,7 +542,7 @@ function MemberForm({
           {member ? "Edit member" : "Add a member"}
         </DialogTitle>
         <DialogDescription>
-          Only the ID, name and location are shown on the public website.
+          Everything except the ID and phone number is shown on the public website.
         </DialogDescription>
       </DialogHeader>
 
@@ -558,8 +554,7 @@ function MemberForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field {...bind("name")} label="Full name" required autoFocus />
         <Field {...bind("phone")} label="Phone number" type="tel" />
-        <Field {...bind("father_name")} label="Father's name" />
-        <Field {...bind("mother_name")} label="Mother's name" />
+        <Field {...bind("parent_name")} label="Father's / Mother's name" />
         <Field {...bind("joined_on")} label="Date of membership" type="date" />
         <Field {...bind("location")} label="Location" placeholder="e.g. Lucknow, Uttar Pradesh" />
         {form.category === "advocate" ? (
@@ -657,7 +652,7 @@ function ImportForm({
           Copy the rows from Excel or Google Sheets and paste them here, or upload a CSV file. Start
           with a header row to include all details:{" "}
           <strong>
-            Name, Phone, Father name, Mother name, Date of membership,{" "}
+            Name, Phone, Father / Mother name, Date of membership,{" "}
             {category === "advocate" ? "Court type, Court name" : "College"}, Location
           </strong>
           . Dates are DD/MM/YYYY; if left out, today is used. IDs are assigned automatically.

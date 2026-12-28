@@ -1146,8 +1146,7 @@ grant usage, select on sequence public.registered_member_seq to authenticated;
 alter table public.registered_members
   add column if not exists category    text check (category in ('advocate', 'student')),
   add column if not exists phone       text not null default '' check (char_length(phone) <= 30),
-  add column if not exists father_name text not null default '' check (char_length(father_name) <= 200),
-  add column if not exists mother_name text not null default '' check (char_length(mother_name) <= 200),
+  add column if not exists parent_name text not null default '' check (char_length(parent_name) <= 200),
   -- No default yet, so existing members aren't stamped with today's date.
   add column if not exists joined_on   date,
   add column if not exists court_level text not null default '' check (court_level in ('', 'district', 'high')),
@@ -1224,19 +1223,31 @@ create trigger registered_members_code
 drop policy if exists "Anyone can read registered members" on public.registered_members;
 revoke select on public.registered_members from anon;
 
--- What the public Registered Members page shows.
-create or replace function public.public_registered_members()
-returns table (id uuid, member_code text, name text, location text)
+-- What the public Registered Members page shows: Advocates and Students only,
+-- without IDs or phone numbers.
+drop function if exists public.public_registered_members();
+
+-- The columns returned can only be changed by dropping the function first.
+drop function if exists public.public_member_list();
+
+create function public.public_member_list()
+returns table (
+  id uuid, name text, location text, category text, parent_name text,
+  joined_on date, court_level text, court_name text, college text
+)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select m.id, m.member_code, m.name, m.location from public.registered_members m;
+  select m.id, m.name, m.location, m.category, m.parent_name,
+         m.joined_on, m.court_level, m.court_name, m.college
+  from public.registered_members m
+  where m.category is not null;
 $$;
 
-revoke execute on function public.public_registered_members() from public;
-grant execute on function public.public_registered_members() to anon, authenticated;
+revoke execute on function public.public_member_list() from public;
+grant execute on function public.public_member_list() to anon, authenticated;
 
 
 -- ============================================================================

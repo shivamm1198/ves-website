@@ -10,7 +10,12 @@
  */
 
 import type {
-  RegisteredMember, ArticleItem, EventItem, GalleryItem, SiteContent } from "@/lib/content/schema";
+  PublicMember,
+  ArticleItem,
+  EventItem,
+  GalleryItem,
+  SiteContent,
+} from "@/lib/content/schema";
 
 const site: SiteContent["site"] = {
   name: "Vidhi Ekta Sngh",
@@ -45,7 +50,11 @@ export const nav = [
 /** Pages under the "More" menu in the header. */
 export const navMore = [
   { href: "/collaborations", label: "Collaborations", description: "Companies working with VES" },
-  { href: "/registered-members", label: "Registered Members", description: "Every VES member across India" },
+  {
+    href: "/registered-members",
+    label: "Registered Members",
+    description: "Every VES member across India",
+  },
   { href: "/journal", label: "Journal", description: "Articles and papers by law students" },
   { href: "/journey", label: "Journey", description: "Milestones since our founding" },
 ];
@@ -879,7 +888,7 @@ const sectionText: SiteContent["sectionText"] = {
   patronsTitle: "Guided by the Bench, Bar and Academia",
   patronsDescription:
     "Eminent members of the legal fraternity who lend their wisdom and support to VES.",
-  
+
   internshipsEyebrow: "Internships",
   internshipsTitle: "Your first step into the profession",
   internshipsDescription:
@@ -892,8 +901,7 @@ const sectionText: SiteContent["sectionText"] = {
 
   galleryEyebrow: "Gallery",
   galleryTitle: "Moments from the fraternity",
-  galleryDescription:
-    "Courtrooms, classrooms and village squares — a glimpse of VES in action.",
+  galleryDescription: "Courtrooms, classrooms and village squares — a glimpse of VES in action.",
 
   eventsEyebrow: "Events",
   eventsTitle: "Where the legal community gathers",
@@ -918,7 +926,7 @@ const sectionText: SiteContent["sectionText"] = {
   registryEyebrow: "Registered members",
   registryTitle: "Our members across India",
   registryDescription:
-    "Every law student and legal professional registered with VES, with their membership ID. Search by name, place or ID.",
+    "Every advocate and law student registered with VES. Search by name or place.",
   joinTitle: "Join India's fraternity of future lawyers",
   joinText:
     "Membership is free for law students. Get early access to internships, scholarships, mentorship circles and every VES event.",
@@ -1050,7 +1058,7 @@ export const sampleArticles: ArticleItem[] = [
 ];
 
 /** Sample registered members, shown only when Supabase isn't configured. */
-export const sampleRegisteredMembers: RegisteredMember[] = [
+export const sampleRegisteredMembers: PublicMember[] = [
   ["Aarav Sharma", "New Delhi"],
   ["Ananya Iyer", "Chennai, Tamil Nadu"],
   ["Kabir Mehta", "Mumbai, Maharashtra"],
@@ -1081,7 +1089,14 @@ export const sampleRegisteredMembers: RegisteredMember[] = [
   ["Riya Sen", "Bhubaneswar, Odisha"],
   ["Zoya Ahmed", "Ranchi, Jharkhand"],
   ["Gaurav Tiwari", "Varanasi, Uttar Pradesh"],
-].map(([name, location], i) => {
-  const code = `VES/STU/${String(i + 1).padStart(4, "0")}/2026`;
-  return { id: code, code, name, location };
-});
+].map(([name, location], i) => ({
+  id: String(i + 1),
+  name,
+  location,
+  category: i % 3 === 0 ? "advocate" : "student",
+  parent_name: "",
+  joined_on: null,
+  court_level: "",
+  court_name: "",
+  college: "",
+}));

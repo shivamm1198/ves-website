@@ -33,7 +33,7 @@ export default async function RegisteredMembersPage() {
           registered {members.length === 1 ? "member" : "members"}
         </p>
       </PageHero>
-      <section className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
         <RegistryList members={members} />
       </section>
     </>

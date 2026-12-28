@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, MapPin, Search, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, Users } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import type { RegisteredMember } from "@/lib/content/schema";
+import { courtLevels, type MemberCategory, type PublicMember } from "@/lib/content/schema";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const PAGE_SIZE = 50;
 
@@ -16,29 +17,61 @@ const fold = (v: string) => v.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 /** The last part of "City, State" — used for the place filter. */
 const regionOf = (location: string) => location.split(",").pop()?.trim() ?? "";
 
+const courtOf = (m: PublicMember) =>
+  [m.court_level && courtLevels[m.court_level], m.court_name].filter(Boolean).join(", ");
+
+const formatDate = (iso: string | null) =>
+  iso
+    ? new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      })
+    : "";
+
+/** Stacked on phones, columns from tablet width up. */
+const ROW = "grid gap-x-4 gap-y-1 px-5 md:grid-cols-[1.2fr_1fr_1.4fr_7rem_1.2fr] md:items-center";
+
+/** One value; on phones it carries its own label and is left out when empty. */
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <span className={cn("text-muted-foreground", !value && "hidden md:block")}>
+      <span className="md:hidden">{label}: </span>
+      {value || "—"}
+    </span>
+  );
+}
+
 /** Searchable, paginated list of every registered member. */
-export function RegistryList({ members }: { members: RegisteredMember[] }) {
+export function RegistryList({ members }: { members: PublicMember[] }) {
+  const [category, setCategory] = React.useState<MemberCategory>("advocate");
   const [query, setQuery] = React.useState("");
   const [region, setRegion] = React.useState("");
   const [page, setPage] = React.useState(0);
   const listTop = React.useRef<HTMLDivElement>(null);
 
+  const inTab = React.useMemo(
+    () => members.filter((m) => m.category === category),
+    [members, category],
+  );
+
   const regions = React.useMemo(
     () =>
-      Array.from(new Set(members.map((m) => regionOf(m.location)).filter(Boolean))).sort((a, b) =>
+      Array.from(new Set(inTab.map((m) => regionOf(m.location)).filter(Boolean))).sort((a, b) =>
         a.localeCompare(b),
       ),
-    [members],
+    [inTab],
   );
 
   const filtered = React.useMemo(() => {
     const q = fold(query.trim());
-    return members.filter(
+    return inTab.filter(
       (m) =>
         (!region || regionOf(m.location) === region) &&
-        (!q || fold(`${m.name} ${m.location} ${m.code}`).includes(q)),
+        (!q || fold(`${m.name} ${m.location} ${courtOf(m)} ${m.college}`).includes(q)),
     );
-  }, [members, query, region]);
+  }, [inTab, query, region]);
 
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pages - 1);
@@ -61,6 +94,32 @@ export function RegistryList({ members }: { members: RegisteredMember[] }) {
 
   return (
     <div ref={listTop} className="scroll-mt-28">
+      <Tabs
+        value={category}
+        onValueChange={(next) => {
+          setCategory(next as MemberCategory);
+          setRegion("");
+          setPage(0);
+        }}
+        className="mb-4"
+      >
+        <TabsList>
+          {(
+            [
+              ["advocate", "Advocates"],
+              ["student", "Students"],
+            ] as const
+          ).map(([value, label]) => (
+            <TabsTrigger key={value} value={value}>
+              {label}
+              <span className="text-xs tabular-nums opacity-60">
+                {members.filter((m) => m.category === value).length.toLocaleString("en-IN")}
+              </span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+
       <div className="flex flex-col gap-3 sm:flex-row">
         <label className="relative flex-1">
           <span className="sr-only">Search members</span>
@@ -71,7 +130,11 @@ export function RegistryList({ members }: { members: RegisteredMember[] }) {
               setQuery(e.target.value);
               setPage(0);
             }}
-            placeholder="Search by name, place or member ID"
+            placeholder={
+              category === "advocate"
+                ? "Search by name, court or place"
+                : "Search by name, college or place"
+            }
             className="h-12 bg-white pl-10 text-base"
           />
         </label>
@@ -98,9 +161,9 @@ export function RegistryList({ members }: { members: RegisteredMember[] }) {
       </div>
 
       <p className="mt-6 mb-3 text-sm text-muted-foreground" aria-live="polite">
-        {filtered.length === members.length
-          ? `${members.length.toLocaleString("en-IN")} members`
-          : `${filtered.length.toLocaleString("en-IN")} of ${members.length.toLocaleString("en-IN")} members`}
+        {filtered.length === inTab.length
+          ? `${inTab.length.toLocaleString("en-IN")} ${inTab.length === 1 ? "member" : "members"}`
+          : `${filtered.length.toLocaleString("en-IN")} of ${inTab.length.toLocaleString("en-IN")} members`}
         {pages > 1 &&
           ` · showing ${(current * PAGE_SIZE + 1).toLocaleString("en-IN")}–${Math.min(
             (current + 1) * PAGE_SIZE,
@@ -109,35 +172,37 @@ export function RegistryList({ members }: { members: RegisteredMember[] }) {
       </p>
 
       <div className="overflow-hidden rounded-xl border bg-white">
-        <div className="hidden grid-cols-[9rem_1fr_1fr] gap-4 border-b bg-paper px-5 py-3 text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase sm:grid">
-          <span>Member ID</span>
+        <div
+          className={cn(
+            ROW,
+            "hidden border-b bg-paper py-3 text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase md:grid",
+          )}
+        >
           <span>Name</span>
+          <span>Father / Mother</span>
+          <span>{category === "advocate" ? "Court" : "College"}</span>
+          <span>Member since</span>
           <span>Location</span>
         </div>
         {shown.length === 0 ? (
           <p className="px-5 py-14 text-center text-sm text-muted-foreground">
-            No members match “{query}”.
+            {query ? `No members match “${query}”.` : "No members listed here yet."}
           </p>
         ) : (
           <ol className="divide-y">
             {shown.map((m) => (
               <li
                 key={m.id}
-                className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 px-5 py-3.5 transition-colors hover:bg-paper/60 sm:grid-cols-[9rem_1fr_1fr]"
+                className={cn(ROW, "py-3.5 text-sm transition-colors hover:bg-paper/60")}
               >
-                <span className="order-2 font-mono text-xs font-medium text-gold-dark tabular-nums sm:order-none sm:text-sm">
-                  {m.code}
-                </span>
-                <span className="order-1 font-medium text-ink sm:order-none">{m.name}</span>
-                <span
-                  className={cn(
-                    "order-3 col-span-2 flex items-center gap-1.5 text-sm text-muted-foreground sm:order-none sm:col-span-1",
-                    !m.location && "hidden sm:flex",
-                  )}
-                >
-                  {m.location && <MapPin className="size-3.5 shrink-0 text-gold sm:hidden" />}
-                  {m.location || "—"}
-                </span>
+                <span className="text-base font-medium text-ink md:text-sm">{m.name}</span>
+                <Detail label="Father / Mother" value={m.parent_name} />
+                <Detail
+                  label={m.category === "advocate" ? "Court" : "College"}
+                  value={m.category === "advocate" ? courtOf(m) : m.college}
+                />
+                <Detail label="Member since" value={formatDate(m.joined_on)} />
+                <Detail label="Location" value={m.location} />
               </li>
             ))}
           </ol>

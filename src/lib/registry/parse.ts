@@ -43,8 +43,7 @@ const HEADERS = {
   member_code:
     /^(id|member\s*id|membership\s*(id|no\.?|number)|code|member\s*code|reg(istration)?\s*(id|no\.?))$/i,
   phone: /^(phone|mobile|contact)(\s*(no\.?|number))?$/i,
-  father_name: /^father('?s)?(\s*name)?$/i,
-  mother_name: /^mother('?s)?(\s*name)?$/i,
+  parent_name: /^(father|mother|parent|guardian)('?s)?(\s*\/\s*(father|mother)('?s)?)?(\s*name)?$/i,
   joined_on:
     /^(date\s*of\s*(membership|joining)|membership\s*date|joined(\s*on)?|member\s*since)$/i,
   court_level: /^court\s*(type|level)$/i,
@@ -154,7 +153,7 @@ const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` 
 
 /** A spreadsheet of one category, with headings that can be imported again. */
 export function toCsv(members: MemberProfile[], category: MemberCategory) {
-  const head = ["ID", "Name", "Phone", "Father name", "Mother name", "Date of membership"];
+  const head = ["ID", "Name", "Phone", "Father / Mother name", "Date of membership"];
   const extra = category === "advocate" ? ["Court type", "Court name"] : ["College"];
   return [
     [...head, ...extra, "Location"],
@@ -162,8 +161,7 @@ export function toCsv(members: MemberProfile[], category: MemberCategory) {
       m.code,
       m.name,
       m.phone,
-      m.fatherName,
-      m.motherName,
+      m.parentName,
       m.joinedOn,
       ...(category === "advocate"
         ? [m.courtLevel ? courtLevels[m.courtLevel] : "", m.courtName]

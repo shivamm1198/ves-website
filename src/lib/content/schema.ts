@@ -488,8 +488,7 @@ export const registeredMemberInputSchema = z
       .max(30)
       .regex(/^[+\d\s()-]*$/, "Use digits only (spaces, +, - and brackets are fine)")
       .default(""),
-    father_name: str.max(200).default(""),
-    mother_name: str.max(200).default(""),
+    parent_name: str.max(200).default(""),
     joined_on: z.union([z.literal(""), z.iso.date("Enter a valid date")]).default(""),
     court_level: z.enum(["", "district", "high"]).default(""),
     court_name: str.max(200).default(""),
@@ -512,13 +511,26 @@ export type RegisteredMemberInput = z.infer<typeof registeredMemberInputSchema>;
 /** One person in the Registered Members list. */
 export type RegisteredMember = { id: string; code: string; name: string; location: string };
 
+/** What the public Registered Members page is given (database column names). No ID or phone. */
+export type PublicMember = {
+  id: string;
+  name: string;
+  location: string;
+  category: MemberCategory;
+  parent_name: string;
+  joined_on: string | null;
+  court_level: CourtLevel | "";
+  court_name: string;
+  college: string;
+};
+
 /** Everything the dashboard holds about a member. Never sent to the public site. */
 export type MemberProfile = RegisteredMember & {
   /** null for members added before Advocate / Student IDs. */
   category: MemberCategory | null;
   phone: string;
-  fatherName: string;
-  motherName: string;
+  /** Father's or mother's name. */
+  parentName: string;
   /** YYYY-MM-DD, or "" if unknown. */
   joinedOn: string;
   courtLevel: CourtLevel | "";
