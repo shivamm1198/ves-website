@@ -6,7 +6,7 @@ import { ArrowLeft, FileDown, ImageDown, Loader2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { issueCertificate } from "@/lib/certificate/actions";
-import { cleanSignature, drawCertificate, loadImage } from "@/lib/certificate/draw";
+import { drawCertificate, loadImage } from "@/lib/certificate/draw";
 import { certificateText, type CertificateMember } from "@/lib/certificate/layout";
 import { jpegToPdf } from "@/lib/certificate/pdf";
 import { memberCategories, memberIdPrefix, type MemberCategory } from "@/lib/content/schema";
@@ -150,7 +150,6 @@ const toBlob = (canvas: HTMLCanvasElement, type: string, quality?: number) =>
 export function CertificateEditor({ member, template, onClose }: Issued & { onClose: () => void }) {
   const canvas = React.useRef<HTMLCanvasElement>(null);
   const [photo, setPhoto] = React.useState<HTMLImageElement | null>(null);
-  const [signature, setSignature] = React.useState<HTMLCanvasElement | null>(null);
   const [drawn, setDrawn] = React.useState(false);
   const [busy, setBusy] = React.useState<"pdf" | "png" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -171,7 +170,7 @@ export function CertificateEditor({ member, template, onClose }: Issued & { onCl
           .catch(() => []),
       ]);
       if (stale || !canvas.current) return;
-      drawCertificate(canvas.current, { template: image, member, photo, signature, font });
+      drawCertificate(canvas.current, { template: image, member, photo, font });
       setDrawn(true);
     })().catch((e) => {
       console.error("[certificate] Could not draw:", e);
@@ -180,23 +179,12 @@ export function CertificateEditor({ member, template, onClose }: Issued & { onCl
     return () => {
       stale = true;
     };
-  }, [member, template, photo, signature]);
+  }, [member, template, photo]);
 
   const choosePhoto = async (file: File) => {
     setError(null);
     try {
       setPhoto(await readUpload(file));
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  };
-
-  const chooseSignature = async (file: File) => {
-    setError(null);
-    try {
-      const cleaned = cleanSignature(await readUpload(file));
-      if (!cleaned) throw new Error("No signature found. Sign in dark ink on white paper.");
-      setSignature(cleaned);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -227,7 +215,7 @@ export function CertificateEditor({ member, template, onClose }: Issued & { onCl
     }
   };
 
-  const ready = drawn && photo && signature;
+  const ready = drawn && photo;
 
   return (
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -245,13 +233,6 @@ export function CertificateEditor({ member, template, onClose }: Issued & { onCl
           done={Boolean(photo)}
           onFile={choosePhoto}
         />
-        <Upload
-          id="certificate-signature"
-          label="Your signature"
-          hint="Sign in dark ink on white paper and take a close photo."
-          done={Boolean(signature)}
-          onFile={chooseSignature}
-        />
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -268,15 +249,11 @@ export function CertificateEditor({ member, template, onClose }: Issued & { onCl
           >
             {busy === "png" ? <Loader2 className="animate-spin" /> : <ImageDown />} Download PNG
           </Button>
-          {!ready && (
-            <p className="text-xs text-muted-foreground">
-              Add your photo and signature to download.
-            </p>
-          )}
+          {!ready && <p className="text-xs text-muted-foreground">Add your photo to download.</p>}
         </div>
         <p className="text-xs text-muted-foreground">
-          Is a detail wrong? Ask the VES office to correct your record. Your photo and signature
-          stay on your device.
+          Is a detail wrong? Ask the VES office to correct your record. Your photo stays on your
+          device.
         </p>
         <Button variant="ghost" size="sm" onClick={onClose}>
           <ArrowLeft /> Done

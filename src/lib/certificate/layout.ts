@@ -18,8 +18,6 @@ export type CertificateMember = {
  */
 export const CERTIFICATE_SIZE = { width: 2480, height: 3507 };
 export const PHOTO_BOX = { x: 1763, y: 1533, width: 357, height: 441, radius: 12 };
-/** The templates have no place for the member's signature: it goes under the photo. */
-export const SIGNATURE_BOX = { x: 1765, y: 1984, width: 355, height: 104 };
 
 type Line = { x1: number; x2: number; y: number; center?: boolean };
 type Field = "name" | "parent" | "id" | "joined" | "place";
