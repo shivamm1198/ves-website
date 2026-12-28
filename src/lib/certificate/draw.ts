@@ -119,7 +119,9 @@ export function drawCertificate(
     const h = photo.naturalHeight * scale;
     ctx.save();
     ctx.beginPath();
-    ctx.roundRect(box.x, box.y, box.width, box.height, box.radius);
+    // Older phones have no roundRect; square corners are fine there.
+    if (ctx.roundRect) ctx.roundRect(box.x, box.y, box.width, box.height, box.radius);
+    else ctx.rect(box.x, box.y, box.width, box.height);
     ctx.clip();
     // Crop a little less from the top, where the head is.
     ctx.drawImage(photo, box.x + (box.width - w) / 2, box.y + (box.height - h) * 0.35, w, h);

@@ -18,6 +18,13 @@ const typewriter = Courier_Prime({ weight: "700", subsets: ["latin", "latin-ext"
 
 type Issued = { member: CertificateMember; template: string };
 
+/*
+ * next/font lists a "… Fallback" face after each web font, pointing at Arial or
+ * Times New Roman. Android has neither, and document.fonts.load() fails if any
+ * face it is asked for fails. So only the web font itself is named.
+ */
+const webFont = (list: string) => list.split(",")[0].trim();
+
 export function CertificateIssuer() {
   const [issued, setIssued] = React.useState<Issued | null>(null);
   return issued ? (
@@ -153,15 +160,23 @@ export function CertificateEditor({ member, template, onClose }: Issued & { onCl
     (async () => {
       // Hindi names fall back to the site's Devanagari font.
       const deva = getComputedStyle(document.documentElement).getPropertyValue("--font-deva");
-      const font = [typewriter.style.fontFamily, deva, "serif"].filter(Boolean).join(", ");
+      const font = [webFont(typewriter.style.fontFamily), webFont(deva), "serif"]
+        .filter(Boolean)
+        .join(", ");
       const [image] = await Promise.all([
         loadImage(template),
-        document.fonts.load(`700 56px ${font}`, Object.values(certificateText(member)).join("")),
+        // A font that can't be downloaded mustn't stop the certificate being drawn.
+        document.fonts
+          .load(`700 56px ${font}`, Object.values(certificateText(member)).join(""))
+          .catch(() => []),
       ]);
       if (stale || !canvas.current) return;
       drawCertificate(canvas.current, { template: image, member, photo, signature, font });
       setDrawn(true);
-    })().catch(() => setError("Could not prepare the certificate. Please reload the page."));
+    })().catch((e) => {
+      console.error("[certificate] Could not draw:", e);
+      setError("Could not prepare the certificate. Please reload the page.");
+    });
     return () => {
       stale = true;
     };
