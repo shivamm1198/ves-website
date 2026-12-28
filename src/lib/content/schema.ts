@@ -490,6 +490,13 @@ export const registeredMemberInputSchema = z
       .default(""),
     parent_name: str.max(200).default(""),
     joined_on: z.union([z.literal(""), z.iso.date("Enter a valid date")]).default(""),
+    date_of_birth: z
+      .union([z.literal(""), z.iso.date("Enter a valid date")])
+      .refine(
+        (v) => !v || (v >= "1900-01-01" && v <= new Date().toISOString().slice(0, 10)),
+        "Check the date of birth",
+      )
+      .default(""),
     court_level: z.enum(["", "district", "high"]).default(""),
     court_name: str.max(200).default(""),
     college: str.max(200).default(""),
@@ -511,9 +518,10 @@ export type RegisteredMemberInput = z.infer<typeof registeredMemberInputSchema>;
 /** One person in the Registered Members list. */
 export type RegisteredMember = { id: string; code: string; name: string; location: string };
 
-/** What the public Registered Members page is given (database column names). No ID or phone. */
+/** What the public Registered Members page is given (database column names). No phone or birth date. */
 export type PublicMember = {
   id: string;
+  member_code: string;
   name: string;
   location: string;
   category: MemberCategory;
@@ -533,6 +541,8 @@ export type MemberProfile = RegisteredMember & {
   parentName: string;
   /** YYYY-MM-DD, or "" if unknown. */
   joinedOn: string;
+  /** YYYY-MM-DD, or "" if unknown. Never public. */
+  dateOfBirth: string;
   courtLevel: CourtLevel | "";
   courtName: string;
   college: string;

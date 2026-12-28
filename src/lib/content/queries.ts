@@ -239,6 +239,7 @@ type MemberProfileRow = RegisteredMemberRow & {
   phone: string;
   parent_name: string;
   joined_on: string | null;
+  date_of_birth: string | null;
   court_level: MemberProfile["courtLevel"];
   court_name: string;
   college: string;
@@ -277,7 +278,7 @@ export async function fetchMemberProfiles(
     client
       .from("registered_members")
       .select(
-        "id, member_code, name, location, category, phone, parent_name, joined_on, court_level, court_name, college",
+        "id, member_code, name, location, category, phone, parent_name, joined_on, date_of_birth, court_level, court_name, college",
       )
       .order("member_code")
       .range(from, to),
@@ -290,6 +291,7 @@ export async function fetchMemberProfiles(
       phone: r.phone,
       parentName: r.parent_name,
       joinedOn: r.joined_on ?? "",
+      dateOfBirth: r.date_of_birth ?? "",
       courtLevel: r.court_level,
       courtName: r.court_name,
       college: r.college,

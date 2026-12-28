@@ -926,7 +926,7 @@ const sectionText: SiteContent["sectionText"] = {
   registryEyebrow: "Registered members",
   registryTitle: "Our members across India",
   registryDescription:
-    "Every advocate and law student registered with VES. Search by name or place.",
+    "Every advocate and law student registered with VES, with their membership ID. Search by name, ID or place.",
   joinTitle: "Join India's fraternity of future lawyers",
   joinText:
     "Membership is free for law students. Get early access to internships, scholarships, mentorship circles and every VES event.",
@@ -1091,6 +1091,7 @@ export const sampleRegisteredMembers: PublicMember[] = [
   ["Gaurav Tiwari", "Varanasi, Uttar Pradesh"],
 ].map(([name, location], i) => ({
   id: String(i + 1),
+  member_code: `VES/${i % 3 === 0 ? "ADV" : "STU"}/${String(i + 1).padStart(4, "0")}/2026`,
   name,
   location,
   category: i % 3 === 0 ? "advocate" : "student",

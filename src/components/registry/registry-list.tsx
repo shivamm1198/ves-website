@@ -30,13 +30,22 @@ const formatDate = (iso: string | null) =>
       })
     : "";
 
+/** Orders VES/ADV/0002/2026 before VES/ADV/0001/2027. */
+const sortKey = (code: string) => {
+  const match = /\/(\d+)\/(\d{4})$/.exec(code);
+  return match ? `${match[2]}${match[1].padStart(8, "0")}` : code;
+};
+
 /** Stacked on phones, columns from tablet width up. */
-const ROW = "grid gap-x-4 gap-y-1 px-5 md:grid-cols-[1.2fr_1fr_1.4fr_7rem_1.2fr] md:items-center";
+const ROW =
+  "grid gap-x-4 gap-y-1 px-5 md:grid-cols-[10.5rem_1.2fr_1fr_1.3fr_7rem_1fr] md:items-center";
 
 /** One value; on phones it carries its own label and is left out when empty. */
 function Detail({ label, value }: { label: string; value: string }) {
   return (
-    <span className={cn("text-muted-foreground", !value && "hidden md:block")}>
+    <span
+      className={cn("order-3 text-muted-foreground md:order-none", !value && "hidden md:block")}
+    >
       <span className="md:hidden">{label}: </span>
       {value || "—"}
     </span>
@@ -52,7 +61,10 @@ export function RegistryList({ members }: { members: PublicMember[] }) {
   const listTop = React.useRef<HTMLDivElement>(null);
 
   const inTab = React.useMemo(
-    () => members.filter((m) => m.category === category),
+    () =>
+      members
+        .filter((m) => m.category === category)
+        .sort((a, b) => sortKey(a.member_code).localeCompare(sortKey(b.member_code))),
     [members, category],
   );
 
@@ -69,7 +81,8 @@ export function RegistryList({ members }: { members: PublicMember[] }) {
     return inTab.filter(
       (m) =>
         (!region || regionOf(m.location) === region) &&
-        (!q || fold(`${m.name} ${m.location} ${courtOf(m)} ${m.college}`).includes(q)),
+        (!q ||
+          fold(`${m.member_code} ${m.name} ${m.location} ${courtOf(m)} ${m.college}`).includes(q)),
     );
   }, [inTab, query, region]);
 
@@ -132,8 +145,8 @@ export function RegistryList({ members }: { members: PublicMember[] }) {
             }}
             placeholder={
               category === "advocate"
-                ? "Search by name, court or place"
-                : "Search by name, college or place"
+                ? "Search by name, ID, court or place"
+                : "Search by name, ID, college or place"
             }
             className="h-12 bg-white pl-10 text-base"
           />
@@ -178,6 +191,7 @@ export function RegistryList({ members }: { members: PublicMember[] }) {
             "hidden border-b bg-paper py-3 text-[11px] font-semibold tracking-[0.18em] text-muted-foreground uppercase md:grid",
           )}
         >
+          <span>VES ID</span>
           <span>Name</span>
           <span>Father / Mother</span>
           <span>{category === "advocate" ? "Court" : "College"}</span>
@@ -195,7 +209,12 @@ export function RegistryList({ members }: { members: PublicMember[] }) {
                 key={m.id}
                 className={cn(ROW, "py-3.5 text-sm transition-colors hover:bg-paper/60")}
               >
-                <span className="text-base font-medium text-ink md:text-sm">{m.name}</span>
+                <span className="order-2 font-mono text-xs text-gold-dark md:order-none">
+                  {m.member_code}
+                </span>
+                <span className="order-1 text-base font-medium text-ink md:order-none md:text-sm">
+                  {m.name}
+                </span>
                 <Detail label="Father / Mother" value={m.parent_name} />
                 <Detail
                   label={m.category === "advocate" ? "Court" : "College"}

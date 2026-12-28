@@ -44,6 +44,7 @@ const HEADERS = {
     /^(id|member\s*id|membership\s*(id|no\.?|number)|code|member\s*code|reg(istration)?\s*(id|no\.?))$/i,
   phone: /^(phone|mobile|contact)(\s*(no\.?|number))?$/i,
   parent_name: /^(father|mother|parent|guardian)('?s)?(\s*\/\s*(father|mother)('?s)?)?(\s*name)?$/i,
+  date_of_birth: /^(date\s*of\s*birth|d\.?o\.?b\.?|birth\s*date)$/i,
   joined_on:
     /^(date\s*of\s*(membership|joining)|membership\s*date|joined(\s*on)?|member\s*since)$/i,
   court_level: /^court\s*(type|level)$/i,
@@ -130,6 +131,11 @@ export function parseMemberList(text: string, category: MemberCategory): ParsedI
       skip("date not understood (use DD/MM/YYYY)");
       continue;
     }
+    const born = parseDate(values.date_of_birth ?? "");
+    if (born === null) {
+      skip("date of birth not understood (use DD/MM/YYYY)");
+      continue;
+    }
     // "High Court" / "District Court" may be in either court column.
     const level = `${values.court_level ?? ""} ${values.court_name ?? ""}`.toLowerCase();
 
@@ -137,6 +143,7 @@ export function parseMemberList(text: string, category: MemberCategory): ParsedI
       ...values,
       category,
       joined_on: joined,
+      date_of_birth: born,
       court_level: level.includes("high") ? "high" : level.includes("district") ? "district" : "",
     });
     if (parsed.success) rows.push(parsed.data);
@@ -153,7 +160,14 @@ const csvCell = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` 
 
 /** A spreadsheet of one category, with headings that can be imported again. */
 export function toCsv(members: MemberProfile[], category: MemberCategory) {
-  const head = ["ID", "Name", "Phone", "Father / Mother name", "Date of membership"];
+  const head = [
+    "ID",
+    "Name",
+    "Phone",
+    "Father / Mother name",
+    "Date of birth",
+    "Date of membership",
+  ];
   const extra = category === "advocate" ? ["Court type", "Court name"] : ["College"];
   return [
     [...head, ...extra, "Location"],
@@ -162,6 +176,7 @@ export function toCsv(members: MemberProfile[], category: MemberCategory) {
       m.name,
       m.phone,
       m.parentName,
+      m.dateOfBirth,
       m.joinedOn,
       ...(category === "advocate"
         ? [m.courtLevel ? courtLevels[m.courtLevel] : "", m.courtName]

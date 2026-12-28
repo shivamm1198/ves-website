@@ -40,7 +40,7 @@ All content is editable at **`/admin`** (Supabase login required):
 | Events             | `/admin/events`   | Create, edit, hide and delete events with a cover photo                                                                                              |
 | Gallery            | `/admin/gallery`  | Bulk upload, caption, categorise and delete photos                                                                                                   |
 | Student Journal    | `/admin/journal`  | Student articles with attached PDF/Word papers, shown on the homepage and `/journal`                                                                 |
-| Registered members | `/admin/registry` | Advocates and Students (`VES/ADV/0001/2026`, `VES/STU/0001/2026`): add, edit, delete, import, export. Existing projects run `member-profiles.sql`                                                             |
+| Registered members | `/admin/registry` | Advocates and Students (`VES/ADV/0001/2026`, `VES/STU/0001/2026`): add, edit, delete, import, export. Certificates: `/registered-members/certificate-issue`. Existing projects run `member-profiles.sql`, then `certificates.sql`                                                             |
 | Team               | `/admin/team`     | President only: appoint and remove coordinators (every dashboard except the Internship portal)                                                       |
 | Messages           | `/admin/messages` | President only: contact form messages (read, reply, archive, delete)                                                                                 |
 

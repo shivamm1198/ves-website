@@ -1149,6 +1149,7 @@ alter table public.registered_members
   add column if not exists parent_name text not null default '' check (char_length(parent_name) <= 200),
   -- No default yet, so existing members aren't stamped with today's date.
   add column if not exists joined_on   date,
+  add column if not exists date_of_birth date,
   add column if not exists court_level text not null default '' check (court_level in ('', 'district', 'high')),
   add column if not exists court_name  text not null default '' check (char_length(court_name) <= 200),
   add column if not exists college     text not null default '' check (char_length(college) <= 200);
@@ -1224,7 +1225,7 @@ drop policy if exists "Anyone can read registered members" on public.registered_
 revoke select on public.registered_members from anon;
 
 -- What the public Registered Members page shows: Advocates and Students only,
--- without IDs or phone numbers.
+-- without phone numbers or dates of birth.
 drop function if exists public.public_registered_members();
 
 -- The columns returned can only be changed by dropping the function first.
@@ -1232,7 +1233,7 @@ drop function if exists public.public_member_list();
 
 create function public.public_member_list()
 returns table (
-  id uuid, name text, location text, category text, parent_name text,
+  id uuid, member_code text, name text, location text, category text, parent_name text,
   joined_on date, court_level text, court_name text, college text
 )
 language sql
@@ -1240,7 +1241,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select m.id, m.name, m.location, m.category, m.parent_name,
+  select m.id, m.member_code, m.name, m.location, m.category, m.parent_name,
          m.joined_on, m.court_level, m.court_name, m.college
   from public.registered_members m
   where m.category is not null;
@@ -1339,3 +1340,86 @@ revoke execute on function public.submit_contact_message(text, text, text, text,
   from public;
 grant execute on function public.submit_contact_message(text, text, text, text, text, text)
   to anon, authenticated;
+
+
+-- ============================================================================
+-- Self-service membership certificates (same as certificates.sql).
+-- ============================================================================
+
+create table if not exists public.certificate_attempts (
+  member_code  text primary key,
+  failed       int not null default 0,
+  last_failed  timestamptz,
+  locked_until timestamptz
+);
+alter table public.certificate_attempts enable row level security;
+revoke all on public.certificate_attempts from anon, authenticated;
+
+-- Returns {"status": "ok", "member": {...}}, {"status": "invalid"} or
+-- {"status": "locked"}. It doesn't raise errors for wrong details, because that
+-- would undo the attempt count.
+create or replace function public.member_certificate(p_category text, p_member_code text, p_dob date)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_code    text := upper(trim(coalesce(p_member_code, '')));
+  v_member  public.registered_members%rowtype;
+  v_attempt public.certificate_attempts%rowtype;
+begin
+  select * into v_member from public.registered_members m where m.member_code = v_code;
+  if not found then
+    return jsonb_build_object('status', 'invalid');
+  end if;
+
+  -- One row per ID, locked so that parallel guesses are counted one at a time.
+  insert into public.certificate_attempts (member_code) values (v_code)
+  on conflict (member_code) do nothing;
+  select * into v_attempt
+  from public.certificate_attempts a where a.member_code = v_code for update;
+
+  if v_attempt.locked_until > now() then
+    return jsonb_build_object('status', 'locked');
+  end if;
+
+  if p_dob is null
+    or v_member.date_of_birth is distinct from p_dob
+    or v_member.category is distinct from p_category
+  then
+    update public.certificate_attempts a set
+      failed = case when a.last_failed > now() - interval '1 hour' then a.failed + 1 else 1 end,
+      last_failed = now()
+    where a.member_code = v_code
+    returning * into v_attempt;
+
+    if v_attempt.failed >= 5 then
+      update public.certificate_attempts a
+      set failed = 0, locked_until = now() + interval '1 hour'
+      where a.member_code = v_code;
+      return jsonb_build_object('status', 'locked');
+    end if;
+    return jsonb_build_object('status', 'invalid');
+  end if;
+
+  delete from public.certificate_attempts a where a.member_code = v_code;
+  -- Only what is printed on the certificate. No phone number.
+  return jsonb_build_object(
+    'status', 'ok',
+    'member', jsonb_build_object(
+      'member_code', v_member.member_code,
+      'category', v_member.category,
+      'name', v_member.name,
+      'parent_name', v_member.parent_name,
+      'joined_on', v_member.joined_on,
+      'court_level', v_member.court_level,
+      'court_name', v_member.court_name,
+      'college', v_member.college
+    )
+  );
+end;
+$$;
+
+revoke execute on function public.member_certificate(text, text, date) from public;
+grant execute on function public.member_certificate(text, text, date) to anon, authenticated;

@@ -21,7 +21,7 @@ function friendly(error: { code?: string; message: string }) {
 }
 
 /** The database row for a member; details that don't apply to their category are cleared. */
-function toRow({ member_code, joined_on, ...m }: RegisteredMemberInput) {
+function toRow({ member_code, joined_on, date_of_birth, ...m }: RegisteredMemberInput) {
   const advocate = m.category === "advocate";
   return {
     ...m,
@@ -29,6 +29,7 @@ function toRow({ member_code, joined_on, ...m }: RegisteredMemberInput) {
     court_name: advocate ? m.court_name : "",
     college: advocate ? "" : m.college,
     joined_on: joined_on || null,
+    date_of_birth: date_of_birth || null,
     // Leaving the ID out keeps the current one, or assigns the next one.
     ...(member_code ? { member_code } : {}),
   };

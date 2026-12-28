@@ -283,6 +283,7 @@ alter table public.registered_members
   add column if not exists parent_name text not null default '' check (char_length(parent_name) <= 200),
   -- No default yet, so existing members aren't stamped with today's date.
   add column if not exists joined_on   date,
+  add column if not exists date_of_birth date,
   add column if not exists court_level text not null default '' check (court_level in ('', 'district', 'high')),
   add column if not exists court_name  text not null default '' check (char_length(court_name) <= 200),
   add column if not exists college     text not null default '' check (char_length(college) <= 200);
@@ -358,7 +359,7 @@ drop policy if exists "Anyone can read registered members" on public.registered_
 revoke select on public.registered_members from anon;
 
 -- What the public Registered Members page shows: Advocates and Students only,
--- without IDs or phone numbers.
+-- without phone numbers or dates of birth.
 drop function if exists public.public_registered_members();
 
 -- The columns returned can only be changed by dropping the function first.
@@ -366,7 +367,7 @@ drop function if exists public.public_member_list();
 
 create function public.public_member_list()
 returns table (
-  id uuid, name text, location text, category text, parent_name text,
+  id uuid, member_code text, name text, location text, category text, parent_name text,
   joined_on date, court_level text, court_name text, college text
 )
 language sql
@@ -374,7 +375,7 @@ stable
 security definer
 set search_path = ''
 as $$
-  select m.id, m.name, m.location, m.category, m.parent_name,
+  select m.id, m.member_code, m.name, m.location, m.category, m.parent_name,
          m.joined_on, m.court_level, m.court_name, m.college
   from public.registered_members m
   where m.category is not null;
