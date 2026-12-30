@@ -41,7 +41,7 @@ const HEADERS = {
   name: /^(full\s*)?name$/i,
   location: /^(location|place|city|state|district|address)$/i,
   member_code:
-    /^(id|member\s*id|membership\s*(id|no\.?|number)|code|member\s*code|reg(istration)?\s*(id|no\.?))$/i,
+    /^(ves\s*(id|no\.?)|id|member\s*id|membership\s*(id|no\.?|number)|code|member\s*code|reg(istration)?\s*(id|no\.?))$/i,
   phone: /^(phone|mobile|contact)(\s*(no\.?|number))?$/i,
   parent_name: /^(father|mother|parent|guardian)('?s)?(\s*\/\s*(father|mother)('?s)?)?(\s*name)?$/i,
   date_of_birth: /^(date\s*of\s*birth|d\.?o\.?b\.?|birth\s*date)$/i,
@@ -53,15 +53,43 @@ const HEADERS = {
 };
 type Field = keyof typeof HEADERS;
 
-/** Accepts 2026-12-28, 28/12/2026 or 28-12-2026. Returns null if it isn't a real date. */
-function parseDate(value: string) {
+const SLASH_DATE = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/;
+
+/**
+ * Spreadsheets often export US dates (month/day/year). A column is read that way
+ * only if some date in it can't be day/month and none can't be month/day.
+ */
+function isMonthFirst(column: string[]) {
+  let onlyMonthFirst = false;
+  for (const value of column) {
+    const match = SLASH_DATE.exec(value.trim());
+    if (!match) continue;
+    if (Number(match[1]) > 12) return false;
+    if (Number(match[2]) > 12) onlyMonthFirst = true;
+  }
+  return onlyMonthFirst;
+}
+
+/** VES/STU/01/2025 becomes VES/STU/0001/2025. */
+const padId = (code: string) =>
+  code.replace(
+    /^(VES\/(?:ADV|STU))\/(\d{1,3})\/(\d{4})$/i,
+    (_, prefix: string, number: string, year: string) =>
+      `${prefix}/${number.padStart(4, "0")}/${year}`,
+  );
+
+/**
+ * Accepts 2026-12-28 or 28/12/2026 (12/28/2026 when monthFirst). Returns null if
+ * it isn't a real date.
+ */
+function parseDate(value: string, monthFirst = false) {
   if (!value) return "";
   const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
-  const indian = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(value);
+  const slash = SLASH_DATE.exec(value);
   const [y, m, d] = iso
     ? [iso[1], iso[2], iso[3]]
-    : indian
-      ? [indian[3], indian[2], indian[1]]
+    : slash
+      ? [slash[3], slash[monthFirst ? 1 : 2], slash[monthFirst ? 2 : 1]]
       : ["", "", ""];
   if (!y) return null;
   const out = `${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`;
@@ -100,6 +128,16 @@ export function parseMemberList(text: string, category: MemberCategory): ParsedI
     }
   }
 
+  const columnValues = (field: Field) => {
+    const index = columns?.[field];
+    return index === undefined ? [] : lines.slice(start).map((l) => cellsOf(l)[index] ?? "");
+  };
+  // Decided per column: one sheet can hold both styles.
+  const monthFirst = {
+    joined_on: isMonthFirst(columnValues("joined_on")),
+    date_of_birth: isMonthFirst(columnValues("date_of_birth")),
+  };
+
   for (let i = start; i < lines.length; i++) {
     const raw = lines[i];
     if (!raw.trim()) continue;
@@ -126,12 +164,12 @@ export function parseMemberList(text: string, category: MemberCategory): ParsedI
       skip("no name");
       continue;
     }
-    const joined = parseDate(values.joined_on ?? "");
+    const joined = parseDate(values.joined_on ?? "", monthFirst.joined_on);
     if (joined === null) {
       skip("date not understood (use DD/MM/YYYY)");
       continue;
     }
-    const born = parseDate(values.date_of_birth ?? "");
+    const born = parseDate(values.date_of_birth ?? "", monthFirst.date_of_birth);
     if (born === null) {
       skip("date of birth not understood (use DD/MM/YYYY)");
       continue;
@@ -141,6 +179,7 @@ export function parseMemberList(text: string, category: MemberCategory): ParsedI
 
     const parsed = registeredMemberInputSchema.safeParse({
       ...values,
+      member_code: padId(values.member_code ?? ""),
       category,
       joined_on: joined,
       date_of_birth: born,

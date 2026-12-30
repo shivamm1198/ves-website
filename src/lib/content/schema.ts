@@ -486,7 +486,8 @@ export const registeredMemberInputSchema = z
     location: str.max(200).default(""),
     phone: str
       .max(30)
-      .regex(/^[+\d\s()-]*$/, "Use digits only (spaces, +, - and brackets are fine)")
+      // Commas and slashes let one field hold two numbers.
+      .regex(/^[+\d\s(),/-]*$/, "Use digits only (spaces, commas, +, - and brackets are fine)")
       .default(""),
     parent_name: str.max(200).default(""),
     joined_on: z.union([z.literal(""), z.iso.date("Enter a valid date")]).default(""),

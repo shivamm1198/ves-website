@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { FileDown } from "lucide-react";
 
 import { getContent, getRegisteredMembers } from "@/lib/content/queries";
 import { PageHero } from "@/components/page-hero";
 import { RegistryList } from "@/components/registry/registry-list";
+import { Button } from "@/components/ui/button";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { sectionText, site } = await getContent();
@@ -32,6 +35,11 @@ export default async function RegisteredMembersPage() {
           </span>
           registered {members.length === 1 ? "member" : "members"}
         </p>
+        <Button asChild size="lg" className="self-start">
+          <Link href="/registered-members/certificate-issue">
+            <FileDown /> Download certificate
+          </Link>
+        </Button>
       </PageHero>
       <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
         <RegistryList members={members} />
