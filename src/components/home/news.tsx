@@ -3,16 +3,15 @@ import { ArrowUpRight } from "lucide-react";
 import type { SectionText, SiteContent } from "@/lib/content/schema";
 import { Stagger, StaggerItem } from "@/components/motion";
 import { SectionHeading } from "@/components/section-heading";
+import { SmartLink } from "@/components/smart-link";
+import { Button } from "@/components/ui/button";
 
 export function NewsSection({
   news,
   text,
 }: {
   news: SiteContent["news"];
-  text: Pick<
-    SectionText,
-    "newsEyebrow" | "newsTitle" | "newsDescription"
-  >;
+  text: Pick<SectionText, "newsEyebrow" | "newsTitle" | "newsDescription">;
 }) {
   if (news.length === 0) return null;
   return (
@@ -28,18 +27,24 @@ export function NewsSection({
         <Stagger className="flex flex-col border-t">
           {news.map((n) => (
             <StaggerItem key={n.title}>
-              <article className="group relative grid gap-3 border-b py-7 transition-colors sm:grid-cols-[8.5rem_1fr_auto] sm:gap-6">
+              <article className="grid gap-3 border-b py-7 sm:grid-cols-[8.5rem_1fr] sm:gap-6">
                 <div className="flex gap-3 text-xs sm:flex-col sm:gap-1.5">
                   <time className="font-medium text-ink">{n.date}</time>
                   <span className="tracking-[0.15em] text-gold-dark uppercase">{n.category}</span>
                 </div>
                 <div>
-                  <h3 className="text-2xl leading-tight font-semibold text-ink transition-colors group-hover:text-gold-dark">
-                    {n.title}
-                  </h3>
+                  <h3 className="text-2xl leading-tight font-semibold text-ink">{n.title}</h3>
                   <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{n.text}</p>
+                  {n.url && (
+                    <Button asChild variant="outline" size="sm" className="mt-4">
+                      <SmartLink href={n.url}>
+                        {n.buttonLabel || "Read more"}
+                        <span className="sr-only">: {n.title}</span>
+                        <ArrowUpRight />
+                      </SmartLink>
+                    </Button>
+                  )}
                 </div>
-                <ArrowUpRight className="hidden size-5 text-foreground/30 transition-all duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-gold-dark sm:block" />
               </article>
             </StaggerItem>
           ))}

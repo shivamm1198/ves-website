@@ -386,7 +386,7 @@ export const sampleEvents: EventItem[] = [
   },
 ];
 
-const news: SiteContent["news"] = [
+const newsItems = [
   {
     date: "28 Sep 2026",
     category: "Announcement",
@@ -418,6 +418,8 @@ const news: SiteContent["news"] = [
     text: "The partnership opens joint research projects, guest lectures and shared moot-court infrastructure.",
   },
 ];
+
+const news: SiteContent["news"] = newsItems.map((n) => ({ ...n, buttonLabel: "", url: "" }));
 
 const memberSeed: [string, string, string][] = [
   ["Ananya Sharma", "National General Secretary", "Delhi"],
@@ -973,10 +975,23 @@ const leadership: SiteContent["leadership"] = {
 
 const latestUpdate: SiteContent["latestUpdate"] = {
   show: true,
-  label: "Latest",
-  text: "Applications open for the Winter Internship Cycle — 60+ openings across 14 cities",
-  date: "28 Sep 2026",
-  url: "/internships",
+  items: [
+    {
+      label: "Latest",
+      text: "Applications open for the Winter Internship Cycle — 60+ openings across 14 cities",
+      date: "28 Sep 2026",
+      url: "/internships",
+    },
+  ],
+};
+
+const popup: SiteContent["popup"] = {
+  show: false,
+  title: "",
+  text: "",
+  buttonLabel: "",
+  url: "",
+  repeat: "once",
 };
 
 const donate: SiteContent["donate"] = {
@@ -1014,6 +1029,7 @@ export const defaultContent: SiteContent = {
   sectionText,
   leadership,
   latestUpdate,
+  popup,
   donate,
 };
 

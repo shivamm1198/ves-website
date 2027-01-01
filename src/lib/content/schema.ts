@@ -120,7 +120,14 @@ export const scholarshipsSchema = z.array(
 );
 
 export const newsSchema = z.array(
-  z.object({ date: optionalStr, category: optionalStr, title: str.min(1), text: optionalStr }),
+  z.object({
+    date: optionalStr,
+    category: optionalStr,
+    title: str.min(1),
+    text: optionalStr,
+    buttonLabel: optionalStr,
+    url: optionalLink,
+  }),
 );
 
 export const membersSchema = z.array(
@@ -305,14 +312,45 @@ export const leadershipSchema = z.object({
   ),
 });
 
-/** The single "what VES did latest" line in the homepage hero. */
-export const latestUpdateSchema = z.object({
-  show: z.boolean().default(true),
-  label: optionalStr,
-  text: optionalStr,
-  date: optionalStr,
-  url: optionalLink,
-});
+/** Before there could be several, one announcement was stored as {show, label, text, date, url}. */
+const fromSingleUpdate = (value: unknown) => {
+  if (!value || typeof value !== "object" || "items" in value) return value;
+  const { show, ...item } = value as Record<string, unknown>;
+  return { show, items: item.text ? [item] : [] };
+};
+
+/** The rolling announcements above the name in the homepage hero. */
+export const latestUpdateSchema = z.preprocess(
+  fromSingleUpdate,
+  z.object({
+    show: z.boolean().default(true),
+    items: z
+      .array(
+        z.object({
+          label: optionalStr,
+          text: str.min(1, "Write the announcement"),
+          date: optionalStr,
+          url: optionalLink,
+        }),
+      )
+      .default([]),
+  }),
+);
+
+/** "once" per visitor, once per "page" opened, or a number of seconds to keep coming back. */
+export const popupRepeats = ["once", "page", "10", "20", "30", "60", "120", "300"] as const;
+
+/** The pop-up that opens shortly after a visitor opens a page. */
+export const popupSchema = z
+  .object({
+    show: z.boolean().default(false),
+    title: optionalStr,
+    text: optionalStr,
+    buttonLabel: optionalStr,
+    url: optionalLink,
+    repeat: z.enum(popupRepeats).default("once"),
+  })
+  .refine((p) => !p.show || p.title, { message: "Give the pop-up a title", path: ["title"] });
 
 /** The "Donate" block in the footer. */
 export const donateSchema = z.object({
@@ -356,6 +394,7 @@ export const contentSchemas = {
   sectionText: sectionTextSchema,
   leadership: leadershipSchema,
   latestUpdate: latestUpdateSchema,
+  popup: popupSchema,
   donate: donateSchema,
 } as const;
 
@@ -370,6 +409,7 @@ export type SiteImages = SiteContent["images"];
 export type SectionText = SiteContent["sectionText"];
 export type Leadership = SiteContent["leadership"];
 export type LatestUpdate = SiteContent["latestUpdate"];
+export type Popup = SiteContent["popup"];
 export type Donate = SiteContent["donate"];
 export type Founder = SiteContent["founder"];
 export type Pillar = SiteContent["pillars"][number];

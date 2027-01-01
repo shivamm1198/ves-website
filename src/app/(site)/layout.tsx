@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { joinHref } from "@/lib/content/links";
 import { getContent } from "@/lib/content/queries";
@@ -6,6 +7,7 @@ import { getCurrentYear } from "@/lib/current-year";
 import { mediaUrl } from "@/lib/supabase/env";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { SitePopup } from "@/components/site-popup";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { site } = await getContent();
@@ -26,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SiteLayout({ children }: LayoutProps<"/">) {
-  const [{ site, links, donate }, year] = await Promise.all([getContent(), getCurrentYear()]);
+  const [{ site, links, donate, popup }, year] = await Promise.all([getContent(), getCurrentYear()]);
 
   return (
     <>
@@ -41,6 +43,9 @@ export default async function SiteLayout({ children }: LayoutProps<"/">) {
         {children}
       </main>
       <SiteFooter site={site} year={year} donate={donate} />
+      <Suspense>
+        <SitePopup popup={popup} />
+      </Suspense>
     </>
   );
 }

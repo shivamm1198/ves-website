@@ -45,6 +45,10 @@ export default async function HomePage() {
         images={content.images}
         about={content.aboutSection}
       />
+      <NewsSection
+        news={content.news}
+        text={content.sectionText}
+      />
       <FounderSection
         founder={content.founder}
         images={content.images}
@@ -71,10 +75,6 @@ export default async function HomePage() {
       />
       <EventsSection
         events={events.slice(0, 6)}
-        text={content.sectionText}
-      />
-      <NewsSection
-        news={content.news}
         text={content.sectionText}
       />
       {content.members.length > 0 && (
